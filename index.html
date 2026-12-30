@@ -11,7 +11,7 @@
 <style>
 :root{color-scheme:dark;--o:#ff640a;--m:#a0a0a0;--line:#2c2c2c}
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;background:#000;color:#fff;font:15px/1.5 "DM Sans",Lato,system-ui,sans-serif;text-align:center;padding:env(safe-area-inset-top) 0 40px}
+body{overflow-x:hidden;min-height:100vh;background:#000;color:#fff;font:15px/1.5 "DM Sans",Lato,system-ui,sans-serif;text-align:center;padding:env(safe-area-inset-top) 0 40px}
 main{max-width:420px;margin:auto;padding:0 16px}
 .poster{aspect-ratio:2/3;margin:0 -16px;background:#141414;display:grid;place-items:center;font-size:72px;color:#ffffff20;overflow:hidden;position:relative}
 .poster img{width:100%;height:100%;object-fit:cover}
@@ -50,11 +50,17 @@ h2{font-size:21px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:ve
 .nf .watch,.nf #pick:not(.alt),.nf #mark.on{color:#fff}
 .nf .poster::before{content:"";position:absolute;inset:-30px;background:var(--bg) center/cover;filter:blur(24px) brightness(.45)}
 .nf .poster img{object-fit:contain}
+h2{display:block;white-space:nowrap;text-overflow:ellipsis;overflow-wrap:normal}
+.stage{position:relative;margin:0 -16px}
+.stage .poster{margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.poster img{pointer-events:none}
 </style>
 </head>
 <body>
 <main>
-  <div class="poster" id="poster">✦</div>
+  <div class="stage">
+    <div class="poster" id="poster">✦</div>
+  </div>
   <h2 id="title">Wat kijk je vanavond?</h2>
   <div class="row" id="actions" hidden>
     <a class="watch" id="watch" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l14 9-14 9z"/></svg>Start met kijken</a>
@@ -83,7 +89,8 @@ let history_=read('ap-history'),seen=read('ap-seen'),later=read('ap-later'),curr
 
 function show(a){
   current=a;
-  $('title').textContent=a[2];
+  const chars=[...a[2]];
+  $('title').textContent=chars.length>33?chars.slice(0,33).join('').trimEnd()+'…':a[2];
   const img=new Image();
   img.alt='';img.referrerPolicy='no-referrer';
   img.onerror=()=>{if(current===a)$('poster').textContent='✦'};
@@ -128,7 +135,7 @@ function render(){
   const isSeen=current&&seen.includes(current[0]);
   $('mark').className=isSeen?'on':'';
   $('mark').disabled=!!isSeen;
-  $('pick').disabled=seen.length>=DATA.length;
+  $('pick').disabled=!open_().length;
   const isLater=current&&later.includes(current[0]);
   $('later').className=isLater?'on':'';
   $('later').disabled=!!(isLater||isSeen);
@@ -138,18 +145,36 @@ function render(){
   const ids={history:history_,later,seen}[tab];
   $('list').replaceChildren(...ids.map(id=>item(byId.get(id),'✕','Verwijder',()=>{ids.splice(ids.indexOf(id),1);store();render()})));
   search();
-  $('note').textContent=(ids.length?'':{history:'Nog niets gekozen. ',later:'Nog niets bewaard. ',seen:'Nog niets gemarkeerd. '}[tab])+(DATA.length-seen.length)+' van '+DATA.length+' nog niet gezien';
+  $('note').textContent=(ids.length?'':{history:'Nog niets gekozen. ',later:'Nog niets bewaard. ',seen:'Nog niets gemarkeerd. '}[tab])+open_().length+' van '+DATA.length+' nog niet gezien';
 }
 
-$('pick').onclick=()=>{
-  let pool=DATA.filter(a=>!seen.includes(a[0])&&a!==current);
-  if(!pool.length)pool=DATA.filter(a=>!seen.includes(a[0]));
+function open_(){const out=new Set(seen);return DATA.filter(a=>!out.has(a[0]))}
+const back=[];
+function pick(){
+  const all=open_();
+  let pool=all.filter(a=>a!==current);
+  if(!pool.length)pool=all;
   if(!pool.length)return;
   const a=pool[Math.floor(Math.random()*pool.length)];
+  if(current)back.push(current);
   show(a);
   history_=[a[0],...history_.filter(id=>id!==a[0])].slice(0,50);
   store();render();
+}
+function prev(){const a=back.pop();if(a){show(a);render()}}
+$('pick').onclick=pick;
+let start=null;
+const box=$('poster');
+const drag=x=>{box.style.transform=x?'translateX('+x+'px)':''};
+box.onpointerdown=e=>{if(e.isPrimary){start=[e.clientX,e.clientY];box.style.transition='none';box.setPointerCapture(e.pointerId)}};
+box.onpointermove=e=>{if(!start)return;const x=e.clientX-start[0],y=e.clientY-start[1];drag(Math.abs(x)>Math.abs(y)?x/3:0)};
+const end=e=>{
+  if(!start)return;
+  const x=e.clientX-start[0],y=e.clientY-start[1];start=null;
+  box.style.transition='transform .2s';drag(0);
+  if(e.type==='pointerup'&&Math.abs(x)>60&&Math.abs(x)>Math.abs(y)*1.5)x<0?pick():prev();
 };
+box.onpointerup=box.onpointercancel=end;
 $('mark').onclick=()=>{if(current)markSeen(current[0])};
 $('later').onclick=()=>{if(current&&!later.includes(current[0])){later.unshift(current[0]);store();render()}};
 $('q').oninput=search;
