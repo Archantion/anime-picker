@@ -29,6 +29,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;flex:n
 .watch{background:var(--o);color:#000}
 #later,#mark{width:52px;flex:none;border-color:var(--o);color:var(--o)}
 #later.off{opacity:.45}
+#later:active,#mark:active,#pick:active{transform:scale(.94)}
 #later.on{opacity:1}
 #later.on svg{fill:currentColor}
 #mark.on{opacity:1;background:var(--o);color:#000}
@@ -164,21 +165,33 @@ function pick(){
   store();render();
 }
 function prev(){const a=back.pop();if(a){show(a);render()}}
-$('pick').onclick=pick;
+function onTap(id,fn){
+  const el=$(id);let at=null;
+  el.addEventListener('touchstart',e=>{const t=e.changedTouches[0];at=e.touches.length===1?[t.clientX,t.clientY]:null},{passive:true});
+  el.addEventListener('touchcancel',()=>{at=null});
+  el.addEventListener('touchend',e=>{
+    const t=e.changedTouches[0];
+    if(!at||Math.hypot(t.clientX-at[0],t.clientY-at[1])>12){at=null;return}
+    at=null;e.preventDefault();if(!el.disabled)fn();
+  });
+  el.onclick=fn;
+}
+onTap('pick',pick);
 let start=null;
 const box=$('poster');
 const drag=x=>{box.style.transform=x?'translateX('+x+'px)':''};
-box.onpointerdown=e=>{if(e.isPrimary){start=[e.clientX,e.clientY];box.style.transition='none';box.setPointerCapture(e.pointerId)}};
-box.onpointermove=e=>{if(!start)return;const x=e.clientX-start[0],y=e.clientY-start[1];drag(Math.abs(x)>Math.abs(y)?x/3:0)};
-const end=e=>{
+const stop=()=>{start=null;box.style.transition='transform .2s';drag(0)};
+box.addEventListener('touchstart',e=>{const t=e.touches[0];start=e.touches.length===1?[t.clientX,t.clientY]:null;box.style.transition='none'},{passive:true});
+box.addEventListener('touchmove',e=>{if(!start)return;const t=e.touches[0],x=t.clientX-start[0],y=t.clientY-start[1];drag(Math.abs(x)>Math.abs(y)?x/3:0)},{passive:true});
+box.addEventListener('touchend',e=>{
   if(!start)return;
-  const x=e.clientX-start[0],y=e.clientY-start[1];start=null;
-  box.style.transition='transform .2s';drag(0);
-  if(e.type==='pointerup'&&Math.abs(x)>60&&Math.abs(x)>Math.abs(y)*1.5)x<0?pick():prev();
-};
-box.onpointerup=box.onpointercancel=end;
-$('mark').onclick=()=>{if(current)markSeen(current[0])};
-$('later').onclick=()=>{if(current&&!later.includes(current[0])&&!seen.includes(current[0])){later.unshift(current[0]);store();render()}};
+  const t=e.changedTouches[0],x=t.clientX-start[0],y=t.clientY-start[1];
+  stop();
+  if(Math.abs(x)>60&&Math.abs(x)>Math.abs(y)*1.5)x<0?pick():prev();
+},{passive:true});
+box.addEventListener('touchcancel',stop,{passive:true});
+onTap('mark',()=>{if(current)markSeen(current[0])});
+onTap('later',()=>{if(current&&!later.includes(current[0])&&!seen.includes(current[0])){later.unshift(current[0]);store();render()}});
 $('q').oninput=search;
 $('tabL').onclick=()=>{tab='later';render()};
 $('tabH').onclick=()=>{tab='history';render()};
